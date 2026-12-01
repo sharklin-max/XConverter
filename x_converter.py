@@ -806,15 +806,35 @@ class Downloader:
                 found.add(os.path.join(root, fn))
         return found
 
+    @staticmethod
+    def _resolve_url(raw):
+        """把用户粘贴的东西解析成一条下载链接:
+        - .url 快捷方式文件路径 (PhoneSend 发来的链接、桌面快捷方式):
+          读文件, 取 URL= 行里的链接
+        - .url 文件内容 / App 分享文案: 摘出第一个 http(s) 链接
+        - 干净链接: 原样返回; 解析不出时原样返回, 由调用方报
+          “请先粘贴一个有效的 http(s) 链接”"""
+        url = (raw or "").strip().strip("\"'")
+        if url.lower().endswith(".url") and os.path.isfile(url):
+            try:
+                with open(url, "r", encoding="utf-8", errors="replace") as f:
+                    content = f.read()
+            except OSError:
+                content = ""
+            m = re.search(r"https?://[^\s\"'<>，。；、）】]+", content)
+            if m:
+                return m.group(0)
+            return url
+        m = re.search(r"https?://[^\s\"'<>，。；、）】]+", url)
+        if m:
+            return m.group(0)
+        return url
+
     def download(self, url, outdir, quality="best", cookies="none"):
         """快手走自研解析; 其余先 yt-dlp, 失败且不是纯视频站时 gallery-dl 兜底图文。
         返回 (engine, [本次新增的文件路径])。"""
         self._cancelled = False
-        url = (url or "").strip()
-        # 用户常整段粘贴 App 的分享文案(带文字/口令), 自动摘出链接
-        m = re.search(r"https?://[^\s\"'<>，。；、）】]+", url)
-        if m:
-            url = m.group(0)
+        url = self._resolve_url(url)
         if not url or not re.match(r"https?://", url):
             raise RuntimeError("请先粘贴一个有效的 http(s) 链接")
         os.makedirs(outdir, exist_ok=True)
@@ -1320,7 +1340,7 @@ def gui():
     tk.Label(tab_dl, text="无水印链接下载",
              font=("Microsoft YaHei", 15, "bold")).pack(pady=(14, 4))
     tk.Label(tab_dl,
-             text="粘贴视频/图文链接即可下载原画质无水印文件\n支持 B站、抖音、快手、微博、小红书、YouTube、X、TikTok、Instagram 等 1000+ 站点",
+             text="粘贴视频/图文链接或 .url 快捷方式即可下载原画质无水印文件\n支持 B站、抖音、快手、微博、小红书、YouTube、X、TikTok、Instagram 等 1000+ 站点",
              font=("Microsoft YaHei", 9), fg="#555", justify="center").pack()
 
     tk.Label(tab_dl, text="链接:", font=("Microsoft YaHei", 10)).pack(
